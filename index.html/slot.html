@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Fresh Fox Slot Machine</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<style>
+body {
+  background: #000;
+  color: #fff;
+  font-family: Arial, sans-serif;
+  margin: 0;
+  padding: 20px;
+}
+.slot-wrapper {
+  max-width: 900px;
+  margin: auto;
+  padding: 20px;
+  background: #111;
+  border-radius: 12px;
+  border: 1px solid #333;
+  box-shadow: 0 0 25px #000;
+}
+h1 {
+  text-align: center;
+  margin-bottom: 10px;
+}
+#userDisplay {
+  text-align: center;
+  margin-bottom: 10px;
+  font-size: 1.2rem;
+}
+
+/* REELS */
+.reels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  background: #222;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #444;
+}
+.reel {
+  background: #000;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid #333;
+}
+.symbol {
+  height: 120px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.symbol img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* BUTTONS */
+button {
+  background: #f59e0b;
+  color: #000;
+  padding: 10px 24px;
+  margin: 5px;
+  border-radius: 20px;
+  border: none;
+  cursor: pointer;
+  font-weight: bold;
+}
+button:active { transform: scale(0.95); }
+
+/* WIN HIGHLIGHT */
+.highlight {
+  animation: flash 0.6s ease-in-out 2;
+}
+@keyframes flash {
+  0%,100% { filter: brightness(1); }
+  50% { filter: brightness(2); }
+}
+</style>
+</head>
+
+<body>
+<div class="slot-wrapper">
+
+<h1>Fresh Fox Slot Machine</h1>
+
+<div id="userDisplay">Not logged in</div>
+
+<div style="text-align:center; margin-bottom:8px;">
+  Balance: <span id="balanceDisplay">0</span> • Last Win: <span id="lastWin">0</span>
+</div>
+
+<div class="reels" id="reels"></div>
+
+<div style="text-align:center; margin-top:10px;">
+  <input id="betInput" type="number" value="10" min="1" style="width:80px;">
+  <button onclick="spin()">Spin</button>
+  <button onclick="redeemMenu()">Redeem</button>
+  <button onclick="purchaseMenu()">Buy Chips</button>
+  <button onclick="login()">Login</button>
+</div>
+
+<p id="message" style="text-align:center; margin-top:10px;"></p>
+
+</div>
+
+
+<script>
+/* ---------------- USER SYSTEM ---------------- */
+
+let user = null;
+let balance = 0;
+
+function login() {
+  const name = prompt("Enter username:");
+  if (!name) return;
+
+  const stored = localStorage.getItem("user_" + name);
+
+  if (stored) user = JSON.parse(stored);
+  else {
+    user = { username: name, points: 100 };
+    localStorage.setItem("user_" + name, JSON.stringify(user));
+  }
+
+  balance = user.points;
+  updateBalance();
+  document.getElementById("userDisplay").innerText = "Logged in as: " + user.username;
+}
+
+function saveUser() {
+  if (!user) return;
+  user.points = balance;
+  localStorage.setItem("user_" + user.username, JSON.stringify(user));
+}
+
+function requireLogin() {
+  if (!user) {
+    alert("You must log in first.");
+    login();
+    return user != null;
+  }
+  return true;
+}
+
+/* ---------------- IMAGE PATHS ---------------- */
+
+const IMG = {
+  man_shoe: "img/A_photograph_captures_a_shoemaker_applying_black_p.png",
+  mult_5: "img/A_photograph_captures_a_close-up_view_of_an_antiqu.png",
+  mult_3: "img/A_photograph_captures_a_circular_illuminated_sign_.png",
+  bag: "img/A_photograph_showcases_a_vintage_brown_leather_bri.png",
+  leather_shoes: "img/A_photograph_showcases_a_pair_of_classic_brown_lea.png",
+  basketball_shoes: "img/A_digital_photograph_in_close-up_captures_a_pair_o.png",
+  fox_black: "img/A_high-quality_digital_painting_features_an_anthro.png",
+  fox_gold: "img/A_digital_painting_in_a_realistic,_anthropomorphic.png",
+  fox_white: "img/A_digital_painting_in_a_semi-realistic,_anthropomo.png"
+};
+
+const SYM = {
+  MAN: "man_shoe",
+  M5: "mult_5",
+  M3: "mult_3",
+  BAG: "bag",
+  LEA: "leather_shoes",
+  BASK: "basketball_shoes",
+  FOXB: "fox_black",
+  FOXG: "fox_gold",
+  FOXW: "fox_white"
+};
+
+const PAY = {
+  [SYM.MAN]: 1,
+  [SYM.BAG]: 2,
+  [SYM.LEA]: 3,
+  [SYM.BASK]: 3,
+  [SYM.FOXW]: 5,
+  [SYM.FOXB]: 8,
+  [SYM.FOXG]: 10
+};
+
+/* ---------------- REEL STRIPS ---------------- */
+
+const REELS = [
+  [SYM.MAN, SYM.MAN, SYM.BAG, SYM.LEA, SYM.FOXW, SYM.BASK, SYM.FOXB, SYM.M3, SYM.FOXG],
+  [SYM.MAN, SYM.BAG, SYM.LEA, SYM.MAN, SYM.FOXW, SYM.BASK, SYM.FOXB, SYM.M3, SYM.FOXG, SYM.M5],
+  [SYM.MAN, SYM.LEA, SYM.BAG, SYM.FOXW, SYM.BASK, SYM.FOXB, SYM.M3, SYM.FOXG, SYM.M5]
+];
+
+/* ---------------- LINES ---------------- */
+
+const LINES = [
+  [[0,0],[0,1],[0,2]],
+  [[1,0],[1,1],[1,2]],
+  [[2,0],[2,1],[2,2]],
+  [[0,0],[1,1],[2,2]],
+  [[2,0],[1,1],[0,2]],
+  [[0,0],[1,0],[2,1]],
+  [[2,0],[1,0],[0,1]],
+  [[0,1],[1,2],[2,2]],
+  [[2,1],[1,2],[0,2]]
+];
+
+/* ---------------- DRAW EMPTY GRID ---------------- */
+
+function drawEmpty() {
+  const r = document.getElementById("reels");
+  r.innerHTML = "";
+
+  for (let c = 0; c < 3; c++) {
+    const col = document.createElement("div");
+    col.className = "reel";
+
+    for (let r2 = 0; r2 < 3; r2++) {
+      const cell = document.createElement("div");
+      cell.className = "symbol";
+      col.appendChild(cell);
+    }
+
+    r.appendChild(col);
+  }
+}
+drawEmpty();
+
+/* ---------------- SPIN LOGIC ---------------- */
+
+function spinReels() {
+  const grid = [[],[],[]];
+
+  for (let c = 0; c < 3; c++) {
+    const strip = REELS[c];
+    const start = Math.floor(Math.random() * strip.length);
+
+    for (let r = 0; r < 3; r++) {
+      grid[r][c] = strip[(start + r) % strip.length];
+    }
+  }
+  return grid;
+}
+
+function renderGrid(grid) {
+  const cols = document.querySelectorAll(".reel");
+
+  for (let c = 0; c < 3; c++) {
+    for (let r = 0; r < 3; r++) {
+      cols[c].children[r].innerHTML =
+        `<img src="${IMG[grid[r][c]]}">`;
+      cols[c].children[r].classList.remove("highlight");
+    }
+  }
+}
+
+/* ---------------- EVALUATION ---------------- */
+
+function evalLine(symbols, bet) {
+  const [a,b,c] = symbols;
+
+  const isMult = s => s === SYM.M3 || s === SYM.M5;
+
+  if (isMult(a) && a === b && b === c) {
+    return a === SYM.M3 ? bet * 10 : bet * 25;
+  }
+
+  if (!isMult(a) && a === b && b === c) {
+    return bet * PAY[a];
+  }
+
+  let base = null;
+  const count = {};
+  [a,b,c].forEach(s => count[s] = (count[s]||0) + 1);
+
+  for (let k in count)
+    if (count[k] === 2 && PAY[k]) base = k;
+
+  if (base) {
+    let mult = 1;
+    [a,b,c].forEach(s => {
+      if (s === SYM.M3) mult *= 3;
+      if (s === SYM.M5) mult *= 5;
+    });
+    return bet * PAY[base] * mult;
+  }
+
+  return 0;
+}
+
+function scoreGrid(grid, bet) {
+  let win = 0;
+  let logs = [];
+  const cols = document.querySelectorAll(".reel");
+
+  LINES.forEach((line, i)=> {
+    const symbols = line.map(([r,c])=> grid[r][c]);
+    const w = evalLine(symbols, bet);
+
+    if (w > 0) {
+      win += w;
+      logs.push(`Line ${i+1}: +${w}`);
+      line.forEach(([r,c])=>{
+        cols[c].children[r].classList.add("highlight");
+      });
+    }
+  });
+
+  return {win, logs};
+}
+
+/* ---------------- SPIN BUTTON ---------------- */
+
+function spin() {
+  if (!requireLogin()) return;
+
+  const bet = parseInt(document.getElementById("betInput").value);
+  if (bet > balance) return alert("Not enough points.");
+
+  balance -= bet;
+
+  const grid = spinReels();
+  renderGrid(grid);
+
+  const { win, logs } = scoreGrid(grid, bet);
+  balance += win;
+
+  updateBalance();
+  document.getElementById("lastWin").innerText = win;
+  document.getElementById("message").innerText =
+    logs.length ? logs.join(" | ") : "No win.";
+
+  saveUser();
+}
+
+/* ---------------- SHOP ---------------- */
+
+function updateBalance() {
+  document.getElementById("balanceDisplay").innerText = balance;
+}
+
+const REWARDS = [
+  {name:"Sticker Pack", cost:2000},
+  {name:"T-Shirt", cost:5000},
+  {name:"Gift Card", cost:10000},
+  {name:"Hoodie", cost:50000},
+  {name:"Gadget", cost:250000},
+  {name:"Mega Prize", cost:1000000}
+];
+
+function redeemMenu() {
+  if (!requireLogin()) return;
+
+  let msg = "Choose reward:\n\n";
+  REWARDS.forEach((r,i)=> msg+=`${i+1}. ${r.name} — ${r.cost}\n`);
+
+  const choice = prompt(msg);
+  const item = REWARDS[choice - 1];
+  if (!item) return;
+
+  if (balance < item.cost) return alert("Not enough points.");
+
+  balance -= item.cost;
+  saveUser();
+  updateBalance();
+  alert("Redeemed: " + item.name);
+}
+
+function purchaseMenu() {
+  if (!requireLogin()) return;
+
+  let amt = prompt("$10 = 100 points\nEnter amount (min 100, multiples of 100):");
+  if (!amt) return;
+
+  amt = parseInt(amt);
+  if (amt < 100 || amt % 100 !== 0) return alert("Invalid amount.");
+
+  const cost = (amt / 100) * 10;
+  if (!confirm(`Buy ${amt} points for $${cost}?`)) return;
+
+  balance += amt;
+  saveUser();
+  updateBalance();
+  alert("Purchase complete!");
+}
+</script>
+
+</body>
+</html>
